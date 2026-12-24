@@ -53,6 +53,7 @@ function run(){
   res.writeHead(404);res.end('Not found');
  });
  const port=Number(process.env.PORT||10000),host=process.env.HOST||'127.0.0.1';
+ server.on('upgrade',(req,socket,head)=>rooms.upgrade(req,socket,head));
  server.listen(port,host,()=>{
   if(host==='0.0.0.0'){
    console.log('Телефон и компьютер должны быть в одной доверенной сети Wi-Fi.');
