@@ -9,10 +9,17 @@ let invOn=false;const inv=document.createElement('div');document.body.append(inv
 function bag(){invOn=!invOn;menuOn=false;ui()}
 const items=[['w','🪵','Дерево'],['s','🪨','Камень'],['m','🥩','Мясо'],['milk','🥛','Молоко'],['axe','🪓','Топор'],['pick','⛏️','Кирка'],['spear','🔱','Копьё'],['sword','🗡️','Меч'],['bow','🏹','Лук'],['arrow','➶','Стрелы'],['armor','🛡️','Броня'],['wall','🟫','Стена'],['swall','⬜','Кам. стена'],['door','🚪','Дверь'],['fire','🔥','Костёр'],['helmet','⛑️','Шлем'],['boots','🥾','Сапоги'],['torch','🔦','Факел'],['spikes','🔺','Шипы'],['bag','🛏️','Спальник'],['research','🔬','Стол изучения'],['scrap','⚙️','Хлам']];
 function use(k){if(over)return;
- if(k=='m')return craft('eat');
- if(k=='milk'){p.milk--;p.food=Math.min(100,p.food+25);p.hp=Math.min(100,p.hp+5);say('Вы выпили молоко: +25 сытости.')}
- else if(['wall','swall','door','fire','spikes','bag','research'].includes(k)){sel=k;invOn=false;say('Нажмите «Удар», чтобы поставить перед собой.')}
- else say('w s'.includes(k)?'Это материал для крафта (Q).':'Снаряжение действует само, пока лежит в инвентаре.');ui()}
+ if(k==='hand'||['axe','pick','sword','spear','bow'].includes(k)){
+  if(k!=='hand'&&!p[k])return;
+  p.hand=k;sel=null;invOn=false;ui();return;
+ }
+ if(k==='m')return craft('eat');
+ if(k==='milk'&&p.milk>0){p.milk--;p.food=Math.min(100,p.food+25);p.hp=Math.min(100,p.hp+5);say('Молоко выпито.')}
+ else if(['wall','swall','door','fire','spikes','bag','research'].includes(k)){sel=k;invOn=false;say('Нажми удар, чтобы поставить предмет.')}
+ else say('Этот предмет нельзя взять в руку.');
+ ui();
+}
+
 const nm={w:'дерево',s:'камень',m:'мясо',scrap:'хлам'};
 const basics=['axe','pick','wall','fire','heal','eat','research'];
 const studyCosts={spear:8,door:6,sword:16,bow:12,arrow:5,armor:24,swall:12,helmet:14,boots:10,torch:6,spikes:10,bag:20,stew:8};
@@ -64,7 +71,7 @@ function clearTrailCorridor(worldMap,paths){
 
 
 function reset(clearSave=true){
- p={x:N*T/2,y:N*T/2,hp:100,food:100,w:0,s:0,m:0,milk:0,scrap:0,learned:{},researchVersion:1,axe:0,spear:0,wall:0,door:0,fire:0,a:0};
+ p={hand:'hand',x:N*T/2,y:N*T/2,hp:100,food:100,w:0,s:0,m:0,milk:0,scrap:0,learned:{},researchVersion:1,axe:0,spear:0,wall:0,door:0,fire:0,a:0};
  map={};mobs=[];day=1;time=0;sel=null;over=false;menuOn=false;invOn=false;studyOn=false;helpOn=false;hit=false;cd=0;shot=null;mouse=null;if(clearSave)try{siteStore.removeItem('pustosh')}catch(e){}
  const put=(a,b,t)=>{if(a>=0&&b>=0&&a<N&&b<N&&Math.hypot(a-N/2,b-N/2)>2)map[a+','+b]={t,hp:5}},rnd=()=>Math.random()*N|0;
  for(let i=0;i<740;i++)put(rnd(),rnd(),'tree');
@@ -76,8 +83,9 @@ function reset(clearSave=true){
  trails=makeTrails(map);clearTrailCorridor(map,trails);for(let i=0;i<14;i++)spawn(['pig','sheep','cow','bull'][i%4]);
  ui();
 }
+let nextMobId=0;
 function spawn(t){const a=Math.random()*7,d=450+Math.random()*300;
- mobs.push({t,x:clamp(p.x+Math.cos(a)*d),y:clamp(p.y+Math.sin(a)*d),hp:t=='wolf'?40+Math.min(day,30)*5:A[t][0],cd:0,mk:0,a})}
+ mobs.push({id:++nextMobId,t,x:clamp(p.x+Math.cos(a)*d),y:clamp(p.y+Math.sin(a)*d),hp:t=='wolf'?40+Math.min(day,30)*5:A[t][0],cd:0,mk:0,a})}
 const A={pig:[30,2],sheep:[30,2],cow:[60,4],bull:[80,5],zombie:[85,0]},kinds=Object.keys(A);
 function milk(){if(over)return;const m=mobs.find(m=>(m.t=='cow'||m.t=='sheep')&&Math.hypot(m.x-p.x,m.y-p.y)<60);
  if(!m)return say('Подойдите вплотную к корове или овце.');
@@ -121,14 +129,36 @@ function ui(){$('bar').innerHTML='';
 function act(){
  cd=.35;const fx=p.x+Math.cos(p.a)*34,fy=p.y+Math.sin(p.a)*34,key=(fx/T|0)+','+(fy/T|0),o=map[key];
  if(sel){const a=(fx/T|0)*T+20,b=(fy/T|0)*T+20;
-  if(!o&&fx>0&&fy>0&&Math.max(Math.abs(a-p.x),Math.abs(b-p.y))>31){map[key]={t:sel,hp:sel=='fire'?5:sel=='swall'?35:12};if(!--p[sel])sel=null;ui()}
-  else say('Здесь не поставить, отойдите чуть назад.');return}
+  if(!o&&fx>0&&fy>0&&Math.max(Math.abs(a-p.x),Math.abs(b-p.y))>31){map[key]={t:sel,hp:sel==='fire'?5:sel==='swall'?35:12};if(!--p[sel])sel=null;ui()}
+  else say('Здесь не поставить, отойдите чуть назад.');return;
+ }
+ const tool=p.hand||'hand';
  let m=mobs.find(m=>Math.hypot(m.x-fx,m.y-fy)<32),far=false;
- if(!m&&!o&&p.bow&&p.arrow>0){m=mobs.find(m=>Math.hypot(m.x-p.x,m.y-p.y)<260&&Math.cos(Math.atan2(m.y-p.y,m.x-p.x)-p.a)>.96);if(m){far=true;p.arrow--;shot=[m.x,m.y,time];ui()}}
- if(m){m.hp-=far?30:p.sword?40:p.spear?25:10;if(m.t=='bull')m.angry=true;if(m.hp<=0){mobs.splice(mobs.indexOf(m),1);if(m.t==='zombie'){const n=2+(Math.random()*4|0);p.scrap=(p.scrap||0)+n;say('Хлам: +'+n)}else{p.m+=m.t=='wolf'?1:A[m.t][1];say('Добыто мясо.')}ui()}return}
- if(o&&o.t==='barrel'){if(--o.hp<=0){const n=4+Math.random()*6|0;p.scrap=(p.scrap||0)+n;delete map[key];say('Из бочки выпало хлама: +'+n);ui()}return}
- if(o){const g=(o.t=='tree'?p.axe:p.pick)?5:2;if(o.t=='tree')p.w+=g;if(o.t=='rock')p.s+=g;if(--o.hp<=0)delete map[key];if(o.t=='tree'||o.t=='rock')ui()}
+ if(!m&&!o&&tool==='bow'&&p.arrow>0){
+  m=mobs.find(m=>Math.hypot(m.x-p.x,m.y-p.y)<260&&Math.cos(Math.atan2(m.y-p.y,m.x-p.x)-p.a)>.96);
+  if(m){far=true;p.arrow--;shot=[m.x,m.y,time];ui()}
+ }
+ if(m){
+  if(tool==='axe'||tool==='pick'||(tool==='sword'&&m.t==='zombie')){say('Этот инструмент здесь не подходит.');return}
+  m.hp-=far?30:tool==='sword'?40:tool==='spear'?25:10;
+  if(m.t==='bull')m.angry=true;
+  if(m.hp<=0){mobs.splice(mobs.indexOf(m),1);
+   if(m.t==='zombie'){const n=2+(Math.random()*4|0);p.scrap=(p.scrap||0)+n;say('Хлам: +'+n)}
+   else{p.m+=m.t==='wolf'?1:A[m.t][1];say('Добыто мясо.')}ui()
+  }return;
+ }
+ if(!o)return;
+ if(tool!=='hand'&&!(tool==='axe'&&o.t==='tree')&&!(tool==='pick'&&o.t==='rock')){
+  say('Этот инструмент здесь не подходит.');return;
+ }
+ if(o.t==='barrel'){if(--o.hp<=0){const n=4+Math.random()*6|0;p.scrap=(p.scrap||0)+n;delete map[key];say('Хлам: +'+n);ui()}return}
+ const g=tool==='hand'?2:5;
+ if(o.t==='tree')p.w+=g;
+ if(o.t==='rock')p.s+=g;
+ if(--o.hp<=0)delete map[key];
+ if(o.t==='tree'||o.t==='rock')ui();
 }
+
 function step(dt){
  if(menuOn||invOn||helpOn||studyOn)return;
  let dx=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0),dy=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0);
@@ -376,7 +406,7 @@ globalThis.roomWorld={
   if(!mpActors.size)player=p;
   else{
    const [xx,yy]=spawnPoint(mpActors.values().next().value.p);
-   player={x:xx,y:yy,hp:100,food:100,w:0,s:0,m:0,milk:0,scrap:0,learned:{},researchVersion:1,axe:0,spear:0,wall:0,door:0,fire:0,a:0};
+   player={hand:'hand',x:xx,y:yy,hp:100,food:100,w:0,s:0,m:0,milk:0,scrap:0,learned:{},researchVersion:1,axe:0,spear:0,wall:0,door:0,fire:0,a:0};
   }
   mpActors.set(id,{id,name,p:player,sel:null,cd:0,input:{},seen:0});
  },
@@ -390,7 +420,7 @@ globalThis.roomWorld={
   try{
    const k=cmd.key;
    if(cmd.type==='craft'&&R.some(r=>r[0]===k))craft(k);
-   if(cmd.type==='use'&&items.some(r=>r[0]===k))use(k);
+   if(cmd.type==='use'&&(k==='hand'||items.some(r=>r[0]===k)))use(k);
    if(cmd.type==='milk')milk();
    if(cmd.type==='hit'&&cd<=0){act()}
    if(cmd.type==='study'&&nearResearch()&&Object.hasOwn(studyCosts,k)&&!p.learned?.[k]&&p.scrap>=studyCosts[k]){
@@ -433,10 +463,10 @@ globalThis.roomWorld={
  },
  snapshot(id,version){
   const a=mpActors.get(id);if(!a)return null;
-  return {player:a.p,sel:a.sel,day,time,pits,mobs,
-   players:Array.from(mpActors.values()).filter(o=>o.id!==id).map(o=>({id:o.id,name:o.name,x:o.p.x,y:o.p.y,a:o.p.a,armor:!!o.p.armor,helmet:!!o.p.helmet,boots:!!o.p.boots,sword:!!o.p.sword})),
+  return {player:a.p,swing:Math.max(0,a.cd),sel:a.sel,day,time,pits,mobs,
+   players:Array.from(mpActors.values()).filter(o=>o.id!==id).map(o=>({id:o.id,name:o.name,x:o.p.x,y:o.p.y,a:o.p.a,armor:!!o.p.armor,helmet:!!o.p.helmet,boots:!!o.p.boots,hand:o.p.hand||'hand',sel:o.sel,swing:Math.max(0,o.cd)})),
    ...(version!==globalThis.mapRevision?{map,...(version<0?{trails}:{})}:{}),message:globalThis.lastMessage||''};
  },
- mapJSON(){return JSON.stringify(map)}
+ mapJSON(){const types={};for(const k in map)types[k]={t:map[k].t};return JSON.stringify(types)}
 };
 

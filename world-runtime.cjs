@@ -13,12 +13,23 @@ function createWorld(){
  const elements=new Map(),document={body:new Element(),createElement:()=>new Element(),getElementById(id){if(!elements.has(id))elements.set(id,new Element());return elements.get(id)}};
  const context=vm.createContext({document,window:{addEventListener(){}},siteStore:{getItem:()=>null,setItem(){},removeItem(){}},performance,HTMLButtonElement:class{},setInterval(){},requestAnimationFrame(){}});
  script.runInContext(context,{timeout:5000});
- const world=context.roomWorld;let previous='',revision=0;
+ const world=context.roomWorld,history=new Map();let previous='',revision=0,checked=0,current={};
  function refresh(){
+  const now=Date.now();if(now-checked<150)return;checked=now;
   const json=world.mapJSON();
-  if(json!==previous){previous=json;context.mapRevision=++revision}
+  if(json===previous)return;
+  previous=json;current=JSON.parse(json);context.mapRevision=++revision;
+  history.set(revision,current);while(history.size>24)history.delete(history.keys().next().value);
  }
- refresh();
- return {world,refresh,get revision(){return revision}};
+ function mapFor(v){
+  if(v===revision)return {revision};
+  const old=history.get(v);
+  if(!old)return {revision,map:current};
+  const set={},del=[];
+  for(const k in current)if(!old[k]||old[k].t!==current[k].t)set[k]=current[k];
+  for(const k in old)if(!current[k])del.push(k);
+  return {revision,patch:{set,del}};
+ }
+ refresh();return {world,refresh,mapFor,get revision(){return revision}};
 }
 module.exports={createWorld};
