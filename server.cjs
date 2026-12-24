@@ -35,9 +35,11 @@ function run(){
  const token=process.env.BOT_TOKEN||priv.token, adminId=String(process.env.ADMIN_ID||priv.adminId||'');
  let settings={...defaults,...read(STATE,{})};
  const save=()=>write(STATE,settings);
+ const rooms=require('./rooms.cjs').createRooms(()=>settings.enabled);
  const server=http.createServer((req,res)=>{
   const pathname=new URL(req.url,'http://localhost').pathname;
   res.setHeader('X-Content-Type-Options','nosniff');
+  if(pathname.startsWith('/api/rooms/')){rooms.handle(req,res,pathname);return}
   if(req.method!=='GET'&&req.method!=='HEAD'){res.writeHead(405);res.end();return}
   if(pathname==='/api/config'){
    res.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
