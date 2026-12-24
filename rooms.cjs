@@ -25,7 +25,7 @@ function createRooms(enabled){
  let refreshAt=0;
  function refresh(r){if(Date.now()-r.refreshed>250){r.sim.refresh();r.refreshed=Date.now()}}
  function input(v={}){
-  return {up:v.up===true,down:v.down===true,left:v.left===true,right:v.right===true,attack:v.attack===true,
+  return {dx:Number.isFinite(v.dx)?Math.max(-1,Math.min(1,v.dx)):undefined,dy:Number.isFinite(v.dy)?Math.max(-1,Math.min(1,v.dy)):undefined,up:v.up===true,down:v.down===true,left:v.left===true,right:v.right===true,attack:v.attack===true,
    angle:Number.isFinite(v.angle)?Math.max(-Math.PI*2,Math.min(Math.PI*2,v.angle)):0};
  }
  function process(req,res,route,data){

@@ -361,14 +361,14 @@ globalThis.roomWorld={
   for(const k in keys)delete keys[k];
   const input=primary.seen>now-700?primary.input:{};
   p=primary.p;sel=primary.sel;cd=primary.cd;hit=false;over=false;
-  keys.KeyW=!!input.up;keys.KeyS=!!input.down;keys.KeyA=!!input.left;keys.KeyD=!!input.right;keys.Space=!!input.attack;
+  const vx=Number.isFinite(input.dx)?input.dx:(input.right?1:0)-(input.left?1:0),vy=Number.isFinite(input.dy)?input.dy:(input.down?1:0)-(input.up?1:0),vl=Math.max(1,Math.hypot(vx,vy));const speed=(p.boots?195:150)*dt;move(p,vx/vl*speed,vy/vl*speed,true);keys.Space=!!input.attack;
   const angle=Number.isFinite(input.angle)?input.angle:p.a;
   mouse={x:cv.width/2+Math.cos(angle)*100,y:cv.height/2+Math.sin(angle)*100};
   step(dt);primary.sel=sel;primary.cd=cd;
   if(over){revive(primary);over=false}
   for(const a of actors.slice(1)){
    const q=a.p,i=a.seen>now-700?a.input:{};
-   const dx=(i.right?1:0)-(i.left?1:0),dy=(i.down?1:0)-(i.up?1:0),len=Math.hypot(dx,dy);
+   const dx=Number.isFinite(i.dx)?i.dx:(i.right?1:0)-(i.left?1:0),dy=Number.isFinite(i.dy)?i.dy:(i.down?1:0)-(i.up?1:0),len=Math.hypot(dx,dy);
    if(len){const v=(q.boots?195:150)*dt/Math.max(1,len);move(q,dx*v,dy*v,true)}
    if(Number.isFinite(i.angle))q.a=i.angle;
    a.cd-=dt;
