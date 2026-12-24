@@ -17,6 +17,52 @@ const nm={w:'дерево',s:'камень',m:'мясо',scrap:'хлам'};
 const basics=['axe','pick','wall','fire','heal','eat','research'];
 const studyCosts={spear:8,door:6,sword:16,bow:12,arrow:5,armor:24,swall:12,helmet:14,boots:10,torch:6,spikes:10,bag:20,stew:8};
 const say=t=>$('msg').textContent=t;
+let trails=[];
+
+// Curved dirt tracks connect the barrels that exist when a world is created.
+function makeTrails(worldMap){
+ const barrels=Object.entries(worldMap).filter(([,v])=>v.t==='barrel').map(([k])=>{
+  const [x,z]=k.split(',').map(Number);return [x+.5,z+.5];
+ });
+ const used=new Set(),paths=[];
+ function hash(a,b){let h=Math.imul(a|0,374761393)^Math.imul(b|0,668265263);h=Math.imul(h^(h>>>13),1274126177);return ((h^(h>>>16))>>>0)/4294967296}
+ function connect(a,b,seed){
+  const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz)||1;
+  const bend=(hash(seed,71)-.5)*Math.min(4,len*.38);
+  const cx=(a[0]+b[0])/2-dz/len*bend,cz=(a[1]+b[1])/2+dx/len*bend;
+  const pts=[];
+  for(let k=0;k<=8;k++){const t=k/8,s=1-t;pts.push([s*s*a[0]+2*s*t*cx+t*t*b[0],s*s*a[1]+2*s*t*cz+t*t*b[1]])}
+  paths.push(pts);
+ }
+ for(let i=0;i<barrels.length;i++){
+  const a=barrels[i];let best=-1,dist=23;
+  for(let j=0;j<barrels.length;j++)if(i!==j){
+   const d=Math.hypot(a[0]-barrels[j][0],a[1]-barrels[j][1]);
+   if(d<dist){dist=d;best=j}
+  }
+  if(best>=0){
+   const key=Math.min(i,best)+':'+Math.max(i,best);
+   if(!used.has(key)){used.add(key);connect(a,barrels[best],i)}
+  }else{
+   const ang=hash(i,29)*Math.PI*2;
+   connect(a,[Math.max(.5,Math.min(N-.5,a[0]+Math.cos(ang)*5)),Math.max(.5,Math.min(N-.5,a[1]+Math.sin(ang)*5))],i);
+  }
+ }
+ return paths;
+}
+function clearTrailCorridor(worldMap,paths){
+ for(const path of paths)for(let s=1;s<path.length;s++){
+  const [ax,az]=path[s-1],[bx,bz]=path[s],dx=bx-ax,dz=bz-az,den=dx*dx+dz*dz||1;
+  for(let x=Math.floor(Math.min(ax,bx))-1;x<=Math.floor(Math.max(ax,bx))+1;x++)
+   for(let z=Math.floor(Math.min(az,bz))-1;z<=Math.floor(Math.max(az,bz))+1;z++){
+    const key=x+','+z,o=worldMap[key];if(!o||!['tree','rock'].includes(o.t))continue;
+    const t=Math.max(0,Math.min(1,((x+.5-ax)*dx+(z+.5-az)*dz)/den));
+    if(Math.hypot(x+.5-ax-t*dx,z+.5-az-t*dz)<.82)delete worldMap[key];
+   }
+ }
+}
+
+
 function reset(clearSave=true){
  p={x:N*T/2,y:N*T/2,hp:100,food:100,w:0,s:0,m:0,milk:0,scrap:0,learned:{},researchVersion:1,axe:0,spear:0,wall:0,door:0,fire:0,a:0};
  map={};mobs=[];day=1;time=0;sel=null;over=false;menuOn=false;invOn=false;studyOn=false;helpOn=false;hit=false;cd=0;shot=null;mouse=null;if(clearSave)try{siteStore.removeItem('pustosh')}catch(e){}
@@ -27,12 +73,12 @@ function reset(clearSave=true){
  for(let i=0;i<110;i++){const a=rnd(),b=rnd(),k=a+','+b;if(!map[k]&&Math.hypot(a-N/2,b-N/2)>3)map[k]={t:'barrel',hp:4}}
  for(const [a,b] of [[N/2+4,N/2],[N/2-4,N/2]]){const k=a+','+b;if(!map[k])map[k]={t:'barrel',hp:4}}
  deco=[];for(let i=0;i<13600;i++)deco.push({x:Math.random()*N*T,y:Math.random()*N*T,k:i<11333?'grass':i<12466?'leaf':i<13114?'bush':'flower',r:Math.random()});
- for(let i=0;i<14;i++)spawn(['pig','sheep','cow','bull'][i%4]);
+ trails=makeTrails(map);clearTrailCorridor(map,trails);for(let i=0;i<14;i++)spawn(['pig','sheep','cow','bull'][i%4]);
  ui();
 }
 function spawn(t){const a=Math.random()*7,d=450+Math.random()*300;
  mobs.push({t,x:clamp(p.x+Math.cos(a)*d),y:clamp(p.y+Math.sin(a)*d),hp:t=='wolf'?40+Math.min(day,30)*5:A[t][0],cd:0,mk:0,a})}
-const A={pig:[30,2],sheep:[30,2],cow:[60,4],bull:[80,5]},kinds=Object.keys(A);
+const A={pig:[30,2],sheep:[30,2],cow:[60,4],bull:[80,5],zombie:[85,0]},kinds=Object.keys(A);
 function milk(){if(over)return;const m=mobs.find(m=>(m.t=='cow'||m.t=='sheep')&&Math.hypot(m.x-p.x,m.y-p.y)<60);
  if(!m)return say('Подойдите вплотную к корове или овце.');
  if(m.mk>0)return say('Молока пока нет, подождите.');
@@ -79,7 +125,7 @@ function act(){
   else say('Здесь не поставить, отойдите чуть назад.');return}
  let m=mobs.find(m=>Math.hypot(m.x-fx,m.y-fy)<32),far=false;
  if(!m&&!o&&p.bow&&p.arrow>0){m=mobs.find(m=>Math.hypot(m.x-p.x,m.y-p.y)<260&&Math.cos(Math.atan2(m.y-p.y,m.x-p.x)-p.a)>.96);if(m){far=true;p.arrow--;shot=[m.x,m.y,time];ui()}}
- if(m){m.hp-=far?30:p.sword?40:p.spear?25:10;if(m.t=='bull')m.angry=true;if(m.hp<=0){mobs.splice(mobs.indexOf(m),1);p.m+=m.t=='wolf'?1:A[m.t][1];say('Добыто мясо.');ui()}return}
+ if(m){m.hp-=far?30:p.sword?40:p.spear?25:10;if(m.t=='bull')m.angry=true;if(m.hp<=0){mobs.splice(mobs.indexOf(m),1);if(m.t==='zombie'){const n=2+(Math.random()*4|0);p.scrap=(p.scrap||0)+n;say('Хлам: +'+n)}else{p.m+=m.t=='wolf'?1:A[m.t][1];say('Добыто мясо.')}ui()}return}
  if(o&&o.t==='barrel'){if(--o.hp<=0){const n=4+Math.random()*6|0;p.scrap=(p.scrap||0)+n;delete map[key];say('Из бочки выпало хлама: +'+n);ui()}return}
  if(o){const g=(o.t=='tree'?p.axe:p.pick)?5:2;if(o.t=='tree')p.w+=g;if(o.t=='rock')p.s+=g;if(--o.hp<=0)delete map[key];if(o.t=='tree'||o.t=='rock')ui()}
 }
@@ -92,14 +138,14 @@ function step(dt){
  if(mouse)p.a=Math.atan2(mouse.y-cv.height/2,mouse.x-cv.width/2);
  cd-=dt;if((hit||keys.Space)&&cd<=0){act();hit=false}
  const was=time>=150;time+=dt;const night=time>=150;
- if(night&&!was){say('Ночь! Волки идут.');for(let i=0;i<2+Math.min(day,12);i++)spawn('wolf')}
- if(time>=300){time=0;mobs=mobs.filter(m=>m.t!='wolf');
-  if(++day>200){over=true;say('Победа! Вы пережили 200 дней. «Удар» начнёт заново.')}else{say('Рассвет. День '+day);for(let i=0;i<18;i++){const a=Math.random()*N|0,b=Math.random()*N|0,k=a+','+b;if(!map[k]&&Math.hypot(a*T-p.x,b*T-p.y)>300)map[k]={t:i<7?'tree':i<13?'rock':'barrel',hp:i<13?5:4}}for(let i=0;i<2&&mobs.length<24;i++)spawn(kinds[Math.random()*4|0])}}
+ if(night&&!was){say('Наступила ночь.');for(let i=0;i<2+Math.min(day,12);i++)spawn('wolf');for(let i=0;i<2+Math.min(6,day/3|0);i++)spawn('zombie')}
+ if(time>=300){time=0;mobs=mobs.filter(m=>m.t!='wolf'&&m.t!='zombie');
+  if(++day>200){over=true;say('Победа! Вы пережили 200 дней. «Удар» начнёт заново.')}else{say('Рассвет. День '+day);for(let i=0;i<18;i++){let a=Math.random()*N|0,b=Math.random()*N|0;if(i>=13&&trails.length){const path=trails[Math.random()*trails.length|0],pt=path[Math.random()*path.length|0];a=Math.floor(pt[0]);b=Math.floor(pt[1])}const k=a+','+b;if(!map[k]&&Math.hypot(a*T-p.x,b*T-p.y)>300)map[k]={t:i<7?'tree':i<13?'rock':'barrel',hp:i<13?5:4}}for(let i=0;i<2&&mobs.length<24;i++)spawn(kinds[Math.random()*4|0])}}
  p.food=Math.max(0,p.food-dt*.3);if(!p.food)p.hp-=dt*3;
  for(const k in map)if(map[k].t=='fire'){const[a,b]=k.split(',');if(Math.hypot(p.x-a*T-20,p.y-b*T-20)<80&&p.food>0){p.hp=Math.min(100,p.hp+dt*4);break}}
- for(const m of mobs){m.cd-=dt;m.mk-=dt;const w=m.t=='wolf'||m.angry;const target=(globalThis.mpTargets?.()||[p]).reduce((a,b)=>Math.hypot(a.x-m.x,a.y-m.y)<=Math.hypot(b.x-m.x,b.y-m.y)?a:b);const d=Math.hypot(target.x-m.x,target.y-m.y);
+ for(const m of mobs){m.cd-=dt;m.mk-=dt;const w=m.t=='wolf'||m.t==='zombie'||m.angry;const target=(globalThis.mpTargets?.()||[p]).reduce((a,b)=>Math.hypot(a.x-m.x,a.y-m.y)<=Math.hypot(b.x-m.x,b.y-m.y)?a:b);const d=Math.hypot(target.x-m.x,target.y-m.y);
   if(w)m.a=Math.atan2(target.y-m.y,target.x-m.x);else if(Math.random()<dt*.5)m.a=Math.random()*7;
-  const v=(m.angry?105:w?90:35)*dt,o=move(m,Math.cos(m.a)*v,Math.sin(m.a)*v);
+  const v=(m.t==='zombie'?58:m.angry?105:w?90:35)*dt,o=move(m,Math.cos(m.a)*v,Math.sin(m.a)*v);
   if(w&&m.cd<=0){if(d<28){target.hp-=(target.armor?5:10)-(target.helmet?2:0);m.cd=1}else if(o&&(o.t=='wall'||o.t=='door'||o.t=='swall')){o.hp--;m.cd=1;if(o.hp<=0)for(const k in map)if(map[k]==o)delete map[k]}}}
  for(const m of mobs){const t=at(m.x,m.y);if(t&&t.t=='spikes')m.hp-=15*dt}
  mobs=mobs.filter(m=>m.hp>0);
@@ -127,7 +173,7 @@ function tile(a,b,t,i,now){
   for(const q of[-18,2,11])line(a-19,b+q,a+19,b+q,1,'#0006');if(t=='door'){x.fillStyle='#4a2f18';x.fillRect(a-9,b-2,18,22);ball(a+5,b+9,2.5,'#ffe9a0','#b58a20')}}
 }
 function beast(m){if(m.t==='cow'||m.t==='bull'){bovine(m);return}const d=Math.cos(m.a)<0?-1:1,big=m.t=='cow'||m.t=='bull',R=big?22:16,r=big?14:11,
- [l,k]={pig:['#ffc4c8','#b9606c'],sheep:['#fffdf3','#aaa393'],cow:['#ffffff','#a9a49a'],bull:['#8a5a40','#24120b'],wolf:['#9a9aa8','#26262e']}[m.t];
+ [l,k]={pig:['#ffc4c8','#b9606c'],sheep:['#fffdf3','#aaa393'],cow:['#ffffff','#a9a49a'],bull:['#8a5a40','#24120b'],wolf:['#9a9aa8','#26262e'],zombie:['#91a072','#46543b']}[m.t];
  const w=Math.sin(performance.now()/110+m.x/9)*3;
  x.save();x.translate(m.x,m.y);shade(5,12,R+5,7);x.scale(d,1);
  [-R+6,-R+13,R-13,R-6].forEach((u,n)=>line(u,0,u+(n%2?w:-w),12,5,n%2?k:'#2b2420'));
@@ -389,7 +435,7 @@ globalThis.roomWorld={
   const a=mpActors.get(id);if(!a)return null;
   return {player:a.p,sel:a.sel,day,time,pits,mobs,
    players:Array.from(mpActors.values()).filter(o=>o.id!==id).map(o=>({id:o.id,name:o.name,x:o.p.x,y:o.p.y,a:o.p.a,armor:!!o.p.armor,helmet:!!o.p.helmet,boots:!!o.p.boots,sword:!!o.p.sword})),
-   ...(version!==globalThis.mapRevision?{map}:{}),message:globalThis.lastMessage||''};
+   ...(version!==globalThis.mapRevision?{map,...(version<0?{trails}:{})}:{}),message:globalThis.lastMessage||''};
  },
  mapJSON(){return JSON.stringify(map)}
 };
